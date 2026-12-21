@@ -1,0 +1,1372 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Robi'nin CAPTCHA Macerası – Ben Robot Değilim!</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Nunito (Çocuklar için çok okunaklı, yuvarlak hatlı ve Türkçe destekli modern font) -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #0284c7 0%, #06b6d4 50%, #e0f2fe 100%);
+            user-select: none;
+            -webkit-user-select: none;
+            overflow: hidden; /* Bilgisayar ekranında kaydırma gerektirmesin */
+        }
+
+        /* 16:9 Ana Oyun Sahnesi Konteyneri */
+        #game-stage {
+            aspect-ratio: 16 / 9;
+            width: min(96vw, calc(94vh * (16 / 9)));
+            height: min(94vh, calc(96vw * (9 / 16)));
+            box-shadow: 0 25px 50px -12px rgba(3, 105, 161, 0.45);
+        }
+
+        /* Animasyonlar */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-8px); }
+        }
+        .animate-float {
+            animation: float 3s ease-in-out infinite;
+        }
+
+        @keyframes popIn {
+            0% { transform: scale(0.85); opacity: 0; }
+            70% { transform: scale(1.03); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20% { transform: translateX(-8px); }
+            40% { transform: translateX(8px); }
+            60% { transform: translateX(-6px); }
+            80% { transform: translateX(6px); }
+        }
+        .animate-shake {
+            animation: shake 0.45s ease-in-out;
+        }
+
+        /* Özel Buton Efektleri */
+        .btn-3d {
+            transition: all 0.15s ease;
+            box-shadow: 0 6px 0 #0369a1;
+        }
+        .btn-3d:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #0369a1;
+        }
+        .btn-3d:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #0369a1;
+        }
+
+        .btn-3d-teal {
+            transition: all 0.15s ease;
+            box-shadow: 0 6px 0 #0f766e;
+        }
+        .btn-3d-teal:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 0 #0f766e;
+        }
+        .btn-3d-teal:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #0f766e;
+        }
+
+        /* Grid Kart Seçim Efektleri */
+        .captcha-tile {
+            transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        .captcha-tile:hover {
+            transform: scale(1.03);
+        }
+        .captcha-tile.selected {
+            border-color: #0284c7 !important;
+            box-shadow: 0 0 0 4px rgba(2, 132, 199, 0.35);
+            transform: scale(0.95);
+        }
+        .captcha-tile.selected .check-badge {
+            transform: scale(1);
+            opacity: 1;
+        }
+        .check-badge {
+            transform: scale(0);
+            opacity: 0;
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        /* Konfeti Kanvası */
+        #confetti-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="w-screen h-screen flex items-center justify-center p-2">
+
+    <!-- 16:9 ANA OYUN SAHNESİ -->
+    <div id="game-stage" class="relative bg-white rounded-3xl border-4 border-sky-200 flex flex-col overflow-hidden select-none">
+        
+        <!-- Konfeti Efekt Alanı -->
+        <canvas id="confetti-canvas"></canvas>
+
+        <!-- ÜST BİLGİ ÇUBUĞU (Oyun Başladığında Görünür) -->
+        <header id="top-hud" class="hidden h-[12%] bg-gradient-to-r from-sky-600 via-sky-500 to-teal-500 px-6 flex items-center justify-between text-white shadow-md z-20 shrink-0">
+            <!-- Sol: Oyun Başlığı & Ses Butonu -->
+            <div class="flex items-center gap-3">
+                <div class="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                    </svg>
+                </div>
+                <span class="font-extrabold text-lg lg:text-xl tracking-wide drop-shadow-sm">Robi'nin CAPTCHA Macerası</span>
+                <button id="sound-toggle" onclick="toggleSound()" title="Sesi Aç/Kapat" class="ml-2 bg-white/20 hover:bg-white/30 p-2 rounded-full transition">
+                    <svg id="sound-icon-on" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"/>
+                    </svg>
+                    <svg id="sound-icon-off" class="w-5 h-5 hidden" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15zM17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Orta: Görev İlerleme Göstergesi -->
+            <div class="flex items-center gap-2 bg-sky-900/30 px-4 py-1.5 rounded-2xl border border-white/20">
+                <span class="text-sm font-bold text-sky-100 mr-1">GÖREV:</span>
+                <div id="task-dots" class="flex items-center gap-2">
+                    <!-- JS ile doldurulacak (1-5) -->
+                </div>
+            </div>
+
+            <!-- Sağ: Puan ve Can Göstergesi -->
+            <div class="flex items-center gap-4">
+                <!-- Puan -->
+                <div class="bg-white text-sky-700 px-4 py-1.5 rounded-2xl font-black text-base lg:text-lg shadow-inner flex items-center gap-2">
+                    <svg class="w-5 h-5 text-amber-400 fill-current" viewBox="0 0 20 20">
+                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
+                    </svg>
+                    <span>PUAN: <span id="score-display">0</span> / 100</span>
+                </div>
+
+                <!-- Can Hakkı -->
+                <div class="bg-white/20 backdrop-blur-sm px-3.5 py-1.5 rounded-2xl flex items-center gap-1.5 border border-white/30" id="lives-container">
+                    <!-- JS ile 3 kalp çizilecek -->
+                </div>
+            </div>
+        </header>
+
+        <!-- 1. GİRİŞ EKRANI -->
+        <section id="intro-screen" class="w-full h-full bg-gradient-to-b from-sky-50 via-white to-cyan-50 flex flex-col items-center justify-between p-6 lg:p-10 relative">
+            <!-- Arka Plan Dekoratif Öğeler -->
+            <div class="absolute top-6 left-8 w-24 h-24 bg-sky-200/40 rounded-full blur-xl"></div>
+            <div class="absolute bottom-10 right-10 w-36 h-36 bg-teal-200/40 rounded-full blur-xl"></div>
+
+            <!-- Üst Başlık -->
+            <div class="text-center z-10 mt-1">
+                <div class="inline-block bg-teal-100 text-teal-800 font-extrabold px-4 py-1 rounded-full text-sm tracking-wider uppercase mb-2 border border-teal-200">
+                    4. Sınıf Eğitsel Simülasyon Oyunu
+                </div>
+                <h1 class="text-3xl lg:text-5xl font-black text-sky-900 tracking-tight drop-shadow-sm">
+                    Robi'nin <span class="text-sky-500">CAPTCHA</span> Macerası
+                </h1>
+                <p class="text-lg lg:text-2xl font-extrabold text-teal-600 mt-1">– Ben Robot Değilim! –</p>
+            </div>
+
+            <!-- Orta Alan: Robi Bilgisayar Başında ve Konuşma Balonu -->
+            <div class="flex flex-col md:flex-row items-center justify-center gap-6 lg:gap-10 w-full max-w-5xl z-10 my-auto">
+                <!-- Robi & Bilgisayar SVG İllüstrasyonu -->
+                <div class="w-64 lg:w-80 shrink-0 animate-float">
+                    <svg viewBox="0 0 320 260" class="w-full h-auto drop-shadow-xl">
+                        <!-- Masa -->
+                        <rect x="20" y="215" width="280" height="16" rx="8" fill="#bae6fd"/>
+                        <rect x="45" y="231" width="16" height="25" rx="4" fill="#7dd3fc"/>
+                        <rect x="259" y="231" width="16" height="25" rx="4" fill="#7dd3fc"/>
+                        
+                        <!-- Robi Gövde -->
+                        <rect x="75" y="135" width="90" height="80" rx="28" fill="#ffffff" stroke="#0284c7" stroke-width="5"/>
+                        <!-- Göğüs Paneli -->
+                        <rect x="95" y="155" width="50" height="32" rx="10" fill="#e0f2fe" stroke="#38bdf8" stroke-width="3"/>
+                        <circle cx="108" cy="171" r="5" fill="#14b8a6"/>
+                        <circle cx="120" cy="171" r="5" fill="#0284c7"/>
+                        <circle cx="132" cy="171" r="5" fill="#f59e0b"/>
+                        
+                        <!-- Robi Sol Kol (Kafasında şaşkın) -->
+                        <path d="M75 155 Q42 135 65 92" fill="none" stroke="#0284c7" stroke-width="10" stroke-linecap="round"/>
+                        <circle cx="65" cy="90" r="10" fill="#ffffff" stroke="#0284c7" stroke-width="4"/>
+
+                        <!-- Robi Sağ Kol (Klavyeye uzanan) -->
+                        <path d="M165 160 Q190 175 195 195" fill="none" stroke="#0284c7" stroke-width="10" stroke-linecap="round"/>
+                        <circle cx="195" cy="198" r="9" fill="#ffffff" stroke="#0284c7" stroke-width="4"/>
+
+                        <!-- Robi Kafa -->
+                        <rect x="65" y="45" width="110" height="85" rx="34" fill="#ffffff" stroke="#0284c7" stroke-width="5"/>
+                        <!-- Kulaklar -->
+                        <rect x="52" y="72" width="13" height="30" rx="6" fill="#14b8a6" stroke="#0284c7" stroke-width="3"/>
+                        <rect x="175" y="72" width="13" height="30" rx="6" fill="#14b8a6" stroke="#0284c7" stroke-width="3"/>
+                        <!-- Anten -->
+                        <line x1="120" y1="45" x2="120" y2="22" stroke="#0284c7" stroke-width="5" stroke-linecap="round"/>
+                        <circle cx="120" cy="18" r="9" fill="#14b8a6" stroke="#0284c7" stroke-width="3"/>
+                        
+                        <!-- Yüz Ekranı -->
+                        <rect x="78" y="60" width="84" height="54" rx="20" fill="#0f172a"/>
+                        <!-- Büyük Şaşkın Gözler -->
+                        <circle cx="102" cy="84" r="13" fill="#38bdf8"/>
+                        <circle cx="105" cy="81" r="5" fill="#ffffff"/>
+                        <circle cx="138" cy="84" r="11" fill="#38bdf8"/>
+                        <circle cx="140" cy="81" r="4" fill="#ffffff"/>
+                        <!-- Şaşkın Ağız -->
+                        <ellipse cx="120" cy="102" rx="7" ry="5" fill="#38bdf8"/>
+                        <!-- Soru İşaretleri -->
+                        <text x="188" y="48" font-size="28" font-weight="900" fill="#0284c7">?</text>
+                        <text x="208" y="68" font-size="20" font-weight="900" fill="#14b8a6">?</text>
+
+                        <!-- Bilgisayar Monitörü -->
+                        <rect x="195" y="115" width="95" height="72" rx="10" fill="#0284c7" stroke="#0369a1" stroke-width="4"/>
+                        <rect x="203" y="123" width="79" height="54" rx="5" fill="#f0f9ff"/>
+                        <!-- Monitör İçinde CAPTCHA Kutusu -->
+                        <rect x="212" y="135" width="61" height="30" rx="4" fill="#ffffff" stroke="#94a3b8" stroke-width="2"/>
+                        <rect x="218" y="144" width="12" height="12" rx="2" fill="none" stroke="#0284c7" stroke-width="2"/>
+                        <line x1="236" y1="147" x2="265" y2="147" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>
+                        <line x1="236" y1="153" x2="255" y2="153" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/>
+                        <!-- Monitör Ayağı -->
+                        <path d="M235 187 L230 215 L255 215 L250 187 Z" fill="#0369a1"/>
+                    </svg>
+                </div>
+
+                <!-- Konuşma Balonu -->
+                <div class="relative bg-white border-4 border-sky-400 rounded-3xl p-6 lg:p-8 shadow-xl max-w-xl animate-pop">
+                    <!-- Balon Oku (Masaüstü için sol ok) -->
+                    <div class="hidden md:block absolute -left-5 top-1/2 -translate-y-1/2 w-8 h-8 bg-white border-l-4 border-b-4 border-sky-400 rotate-45"></div>
+                    
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="bg-sky-500 text-white text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider">ROBİ DİYOR Kİ:</span>
+                    </div>
+                    <p class="text-slate-700 text-lg lg:text-2xl font-bold leading-relaxed">
+                        “İnternette araştırma yapmak istiyorum. Ancak karşıma bir doğrulama ekranı çıktı. Ben gerçekten bir robotum! Bana yardım edebilir misin?”
+                    </p>
+                </div>
+            </div>
+
+            <!-- Alt Buton -->
+            <div class="z-10 mb-2">
+                <button onclick="startGame()" class="btn-3d bg-sky-500 hover:bg-sky-400 text-white font-black text-2xl lg:text-3xl px-12 py-4 rounded-full tracking-wide flex items-center gap-3 cursor-pointer">
+                    <span>BAŞLA</span>
+                    <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                    </svg>
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. AKTİF GÖREV EKRANI (1-5. Görevler) -->
+        <main id="game-screen" class="hidden w-full h-[88%] bg-slate-50 flex flex-row p-4 lg:p-6 gap-5 overflow-hidden">
+            
+            <!-- SOL PANEL: Robi Rehber Alanı & Geri Bildirim Kutusu (%32 Genişlik) -->
+            <aside class="w-[32%] h-full bg-gradient-to-b from-sky-100 to-cyan-50 rounded-3xl border-2 border-sky-200 p-4 lg:p-5 flex flex-col items-center justify-between shadow-sm">
+                <!-- Görev Numarası Rozeti -->
+                <div class="w-full flex items-center justify-between">
+                    <span id="task-badge" class="bg-sky-600 text-white font-black px-4 py-1.5 rounded-2xl text-sm lg:text-base shadow">
+                        1. GÖREV
+                    </span>
+                    <span class="text-sky-700 font-extrabold text-sm bg-white px-3 py-1 rounded-xl border border-sky-200">
+                        +20 Puan
+                    </span>
+                </div>
+
+                <!-- Robi Karakter Portresi (Dinamik Duygu Durumlu) -->
+                <div id="robi-avatar-container" class="w-40 lg:w-48 my-auto animate-float">
+                    <!-- JS ile Robi'nin mutlu/düşünceli/şaşkın yüzü çizilecek -->
+                </div>
+
+                <!-- Robi Konuşma / Geri Bildirim Balonu -->
+                <div id="robi-feedback-box" class="w-full bg-white border-3 border-sky-300 rounded-2xl p-4 shadow-md relative transition-all">
+                    <div class="absolute -top-3 left-1/2 -translate-x-1/2 w-5 h-5 bg-white border-t-2 border-l-2 border-sky-300 rotate-45"></div>
+                    <p id="robi-feedback-text" class="text-slate-700 font-bold text-center text-base lg:text-lg leading-snug">
+                        “Acaba ben de bu nesneleri tanımayı öğrenebilir miyim?”
+                    </p>
+                </div>
+            </aside>
+
+            <!-- SAĞ PANEL: CAPTCHA Etkileşim Alanı (%68 Genişlik) -->
+            <section class="w-[68%] h-full bg-white rounded-3xl border-2 border-slate-200 shadow-lg flex flex-col overflow-hidden">
+                
+                <!-- CAPTCHA Başlık Bandı (Gerçekçi Mavi CAPTCHA Üst Kutusu) -->
+                <div class="bg-sky-600 text-white px-6 py-3.5 flex items-center justify-between shrink-0">
+                    <div>
+                        <p id="task-subtitle" class="text-sky-100 text-xs lg:text-sm font-bold uppercase tracking-wider">GÜVENLİK DOĞRULAMA SİMÜLASYONU</p>
+                        <h2 id="task-instruction" class="text-lg lg:text-2xl font-black leading-tight mt-0.5">
+                            Trafik ışığı bulunan bütün kareleri seç.
+                        </h2>
+                    </div>
+                    <!-- CAPTCHA İkonu -->
+                    <div class="hidden sm:flex flex-col items-center bg-white/15 px-3 py-1.5 rounded-xl border border-white/25">
+                        <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                        </svg>
+                        <span class="text-[10px] font-bold tracking-tight mt-0.5">DOĞRULA</span>
+                    </div>
+                </div>
+
+                <!-- Dinamik Görev İçerik Alanı -->
+                <div id="task-workspace" class="flex-1 p-4 lg:p-5 flex items-center justify-center overflow-hidden bg-slate-50/70">
+                    <!-- JS ile aktif görevin içeriği (3x3, 4x4, Metin Kodu veya Yapboz) buraya yüklenecek -->
+                </div>
+
+                <!-- Alt Kontrol Çubuğu & DOĞRULA Butonu -->
+                <div class="bg-white border-t-2 border-slate-100 px-6 py-3 flex items-center justify-between shrink-0">
+                    <div class="flex items-center gap-2 text-slate-500 text-xs lg:text-sm font-bold">
+                        <svg class="w-5 h-5 text-sky-500 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                        </svg>
+                        <span id="helper-hint">Seçimini yaptıktan sonra DOĞRULA butonuna bas.</span>
+                    </div>
+
+                    <button id="verify-btn" onclick="verifyCurrentTask()" class="btn-3d-teal bg-teal-500 hover:bg-teal-400 text-white font-black text-lg lg:text-xl px-8 py-2.5 rounded-2xl tracking-wide flex items-center gap-2 cursor-pointer">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                        </svg>
+                        <span>DOĞRULA</span>
+                    </button>
+                </div>
+            </section>
+        </main>
+
+        <!-- 3. BİTİŞ EKRANI -->
+        <section id="end-screen" class="hidden w-full h-[88%] bg-gradient-to-b from-sky-50 via-white to-teal-50 flex flex-col items-center justify-between p-6 lg:p-8 relative overflow-hidden">
+            
+            <!-- Başarılı Doğrulama Animasyonlu Rozet -->
+            <div class="flex flex-col items-center text-center animate-pop mt-1">
+                <div class="bg-teal-500 text-white p-3.5 rounded-full shadow-lg border-4 border-teal-200 mb-2">
+                    <svg class="w-10 h-10 lg:w-12 lg:h-12" fill="none" stroke="currentColor" stroke-width="3.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                    </svg>
+                </div>
+                <h2 class="text-3xl lg:text-4xl font-black text-teal-600 tracking-wide drop-shadow-sm">
+                    DOĞRULAMA TAMAMLANDI!
+                </h2>
+                <div class="mt-2 inline-flex items-center gap-2 bg-amber-100 border-2 border-amber-300 text-amber-800 font-black px-5 py-1 rounded-full text-lg">
+                    <span>Toplam Puanın:</span>
+                    <span id="final-score" class="text-2xl text-amber-600">100</span>
+                    <span>/ 100</span>
+                </div>
+            </div>
+
+            <!-- Robi & Merak Uyandıran Kapanış Sorusu -->
+            <div class="flex flex-col md:flex-row items-center justify-center gap-6 lg:gap-10 max-w-4xl w-full my-auto">
+                <!-- Mutlu Robi SVG -->
+                <div class="w-44 lg:w-52 shrink-0 animate-float">
+                    <svg viewBox="0 0 220 220" class="w-full h-auto drop-shadow-xl">
+                        <!-- Gövde -->
+                        <rect x="60" y="135" width="100" height="75" rx="30" fill="#ffffff" stroke="#0284c7" stroke-width="5"/>
+                        <rect x="82" y="155" width="56" height="30" rx="10" fill="#ccfbf1" stroke="#14b8a6" stroke-width="3"/>
+                        <path d="M98 170 L107 179 L124 162" fill="none" stroke="#0f766e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                        
+                        <!-- Havaya Kalkmış Mutlu Kollar -->
+                        <path d="M60 155 Q25 120 38 85" fill="none" stroke="#0284c7" stroke-width="10" stroke-linecap="round"/>
+                        <circle cx="38" cy="82" r="10" fill="#ffffff" stroke="#0284c7" stroke-width="4"/>
+                        <path d="M160 155 Q195 120 182 85" fill="none" stroke="#0284c7" stroke-width="10" stroke-linecap="round"/>
+                        <circle cx="182" cy="82" r="10" fill="#ffffff" stroke="#0284c7" stroke-width="4"/>
+
+                        <!-- Kafa -->
+                        <rect x="52" y="42" width="116" height="88" rx="36" fill="#ffffff" stroke="#0284c7" stroke-width="5"/>
+                        <rect x="38" y="70" width="14" height="32" rx="7" fill="#14b8a6" stroke="#0284c7" stroke-width="3"/>
+                        <rect x="168" y="70" width="14" height="32" rx="7" fill="#14b8a6" stroke="#0284c7" stroke-width="3"/>
+                        <line x1="110" y1="42" x2="110" y2="18" stroke="#0284c7" stroke-width="5" stroke-linecap="round"/>
+                        <circle cx="110" cy="14" r="10" fill="#f59e0b" stroke="#0284c7" stroke-width="3"/>
+
+                        <!-- Mutlu Ekran Yüzü -->
+                        <rect x="66" y="58" width="88" height="56" rx="22" fill="#0f172a"/>
+                        <!-- Gülen Gözler (^ ^) -->
+                        <path d="M82 84 Q92 70 102 84" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+                        <path d="M118 84 Q128 70 138 84" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+                        <!-- Geniş Gülümseme -->
+                        <path d="M95 96 Q110 110 125 96" fill="none" stroke="#14b8a6" stroke-width="5" stroke-linecap="round"/>
+                    </svg>
+                </div>
+
+                <!-- Robi Kapanış Konuşma Balonu -->
+                <div class="relative bg-white border-4 border-teal-400 rounded-3xl p-6 lg:p-7 shadow-xl max-w-xl">
+                    <div class="hidden md:block absolute -left-5 top-1/2 -translate-y-1/2 w-8 h-8 bg-white border-l-4 border-b-4 border-teal-400 rotate-45"></div>
+                    <span class="inline-block bg-teal-500 text-white text-xs font-black px-3 py-1 rounded-full uppercase tracking-wider mb-2">
+                        ROBİ MERAK EDİYOR:
+                    </span>
+                    <p class="text-slate-700 text-lg lg:text-2xl font-extrabold leading-relaxed">
+                        “Siz bisikletleri, arabaları ve trafik ışıklarını kolayca tanıyabiliyorsunuz. Peki, bana da bunları öğretebilir misiniz?”
+                    </p>
+                </div>
+            </div>
+
+            <!-- Tekrar Oyna Butonu -->
+            <div class="mb-1">
+                <button onclick="restartGame()" class="btn-3d bg-sky-500 hover:bg-sky-400 text-white font-black text-xl lg:text-2xl px-10 py-3.5 rounded-full tracking-wide flex items-center gap-3 cursor-pointer">
+                    <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                    </svg>
+                    <span>TEKRAR OYNA</span>
+                </button>
+            </div>
+        </section>
+
+        <!-- CAN BİTTİ / YENİDEN DENE MODALI (alert() yerine özel çocuk dostu pencere) -->
+        <div id="gameover-modal" class="hidden absolute inset-0 bg-slate-900/60 backdrop-blur-sm z-40 flex items-center justify-center p-4">
+            <div class="bg-white border-4 border-sky-400 rounded-3xl p-7 max-w-md w-full text-center shadow-2xl animate-pop">
+                <div class="w-20 h-20 bg-rose-100 text-rose-500 rounded-full flex items-center justify-center mx-auto mb-4 border-4 border-rose-200">
+                    <svg class="w-11 h-11" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/>
+                    </svg>
+                </div>
+                <h3 class="text-2xl font-black text-slate-800 mb-2">Can Hakkın Bitti!</h3>
+                <p class="text-slate-600 font-bold text-base mb-6">
+                    Hiç sorun değil! Robi sana güveniyor. Bu görevi tekrar deneyebilirsin.
+                </p>
+                <button onclick="retryCurrentTask()" class="btn-3d bg-sky-500 hover:bg-sky-400 text-white font-black text-xl w-full py-3.5 rounded-2xl cursor-pointer">
+                    BU GÖREVİ YENİDEN DENE
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        /* =========================================================================
+           1. SES EFEKTLERİ MOTORU (Harici dosya olmadan Web Audio API ile üretim)
+           ========================================================================= */
+        let soundEnabled = true;
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function playTone(freq, type, duration, delay = 0) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) audioCtx = new AudioCtx();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime + delay);
+                
+                gain.gain.setValueAtTime(0.12, audioCtx.currentTime + delay);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + duration);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.start(audioCtx.currentTime + delay);
+                osc.stop(audioCtx.currentTime + delay + duration);
+            } catch (e) {}
+        }
+
+        function sfxClick() { playTone(520, 'sine', 0.08); }
+        function sfxSelect() { playTone(660, 'triangle', 0.1); }
+        function sfxDeselect() { playTone(420, 'triangle', 0.1); }
+        function sfxSuccess() {
+            playTone(523.25, 'sine', 0.15, 0);
+            playTone(659.25, 'sine', 0.15, 0.12);
+            playTone(783.99, 'sine', 0.25, 0.24);
+        }
+        function sfxError() {
+            playTone(260, 'sawtooth', 0.18, 0);
+            playTone(210, 'sawtooth', 0.25, 0.15);
+        }
+        function sfxWin() {
+            playTone(523.25, 'triangle', 0.15, 0);
+            playTone(659.25, 'triangle', 0.15, 0.12);
+            playTone(783.99, 'triangle', 0.15, 0.24);
+            playTone(1046.5, 'triangle', 0.4, 0.36);
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-icon-on').classList.toggle('hidden', !soundEnabled);
+            document.getElementById('sound-icon-off').classList.toggle('hidden', soundEnabled);
+            if (soundEnabled) sfxClick();
+        }
+
+        /* =========================================================================
+           2. OYUN DURUMU VE SABİTLER
+           ========================================================================= */
+        const gameState = {
+            currentTask: 1, // 1..5
+            score: 0,
+            lives: 3,
+            selectedTiles: new Set(),
+            currentGridData: [],
+            captchaCode: '',
+            puzzlePlaced: false
+        };
+
+        // İstenen Robi Geri Bildirim Cümleleri
+        const FEEDBACK_QUOTES = {
+            positive1: "“Harika! Çok dikkatli bir gözlemcisin.”",
+            positive2: "“Bunu nasıl bu kadar hızlı buldun?”",
+            retry: "“Bir kez daha dikkatlice bakalım.”",
+            curious: "“Acaba ben de bu nesneleri tanımayı öğrenebilir miyim?”"
+        };
+
+        /* =========================================================================
+           3. ÖZEL SVG ÇİZİM KÜTÜPHANESİ (Emoji yerine kaliteli vektör çizimler)
+           ========================================================================= */
+        function getRobiPortraitSVG(mood = 'curious') {
+            let eyes = '';
+            let mouth = '';
+            let antennaColor = '#14b8a6';
+
+            if (mood === 'happy') {
+                antennaColor = '#f59e0b';
+                eyes = `
+                    <path d="M72 82 Q82 68 92 82" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+                    <path d="M108 82 Q118 68 128 82" fill="none" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+                `;
+                mouth = `<path d="M85 95 Q100 109 115 95" fill="none" stroke="#14b8a6" stroke-width="5" stroke-linecap="round"/>`;
+            } else if (mood === 'sad') {
+                antennaColor = '#f43f5e';
+                eyes = `
+                    <circle cx="82" cy="82" r="10" fill="#38bdf8"/>
+                    <circle cx="84" cy="80" r="3.5" fill="#fff"/>
+                    <circle cx="118" cy="82" r="10" fill="#38bdf8"/>
+                    <circle cx="120" cy="80" r="3.5" fill="#fff"/>
+                    <line x1="72" y1="68" x2="90" y2="72" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
+                    <line x1="128" y1="68" x2="110" y2="72" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
+                `;
+                mouth = `<path d="M88 103 Q100 93 112 103" fill="none" stroke="#f43f5e" stroke-width="4.5" stroke-linecap="round"/>`;
+            } else {
+                // curious / normal
+                eyes = `
+                    <circle cx="82" cy="80" r="11" fill="#38bdf8"/>
+                    <circle cx="85" cy="77" r="4" fill="#fff"/>
+                    <circle cx="118" cy="80" r="11" fill="#38bdf8"/>
+                    <circle cx="121" cy="77" r="4" fill="#fff"/>
+                `;
+                mouth = `<path d="M90 97 Q100 103 110 97" fill="none" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round"/>`;
+            }
+
+            return `
+                <svg viewBox="0 0 200 190" class="w-full h-auto drop-shadow-md">
+                    <!-- Gövde Üst -->
+                    <rect x="52" y="128" width="96" height="55" rx="24" fill="#ffffff" stroke="#0284c7" stroke-width="5"/>
+                    <rect x="74" y="143" width="52" height="24" rx="8" fill="#e0f2fe" stroke="#38bdf8" stroke-width="2.5"/>
+                    <circle cx="88" cy="155" r="4" fill="#14b8a6"/>
+                    <circle cx="100" cy="155" r="4" fill="#0284c7"/>
+                    <circle cx="112" cy="155" r="4" fill="#f59e0b"/>
+                    
+                    <!-- Kafa -->
+                    <rect x="44" y="40" width="112" height="84" rx="34" fill="#ffffff" stroke="#0284c7" stroke-width="5"/>
+                    <!-- Kulaklar -->
+                    <rect x="31" y="66" width="13" height="30" rx="6" fill="#14b8a6" stroke="#0284c7" stroke-width="3"/>
+                    <rect x="156" y="66" width="13" height="30" rx="6" fill="#14b8a6" stroke="#0284c7" stroke-width="3"/>
+                    <!-- Anten -->
+                    <line x1="100" y1="40" x2="100" y2="18" stroke="#0284c7" stroke-width="5" stroke-linecap="round"/>
+                    <circle cx="100" cy="14" r="9" fill="${antennaColor}" stroke="#0284c7" stroke-width="3"/>
+                    
+                    <!-- Yüz Ekranı -->
+                    <rect x="58" y="55" width="84" height="54" rx="20" fill="#0f172a"/>
+                    ${eyes}
+                    ${mouth}
+                </svg>
+            `;
+        }
+
+        // Nesne SVG Çizimleri (Trafik ışığı, araba, bina, bisiklet, ağaç, yol, motosiklet, otobüs, kaykay)
+        function getItemSVG(type, variant = 0) {
+            const colors = ['#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4'];
+            const c = colors[variant % colors.length];
+
+            switch (type) {
+                case 'traffic_light':
+                    const activeLight = variant % 3; // 0: kırmızı, 1: sarı, 2: yeşil
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#e0f2fe"/>
+                        <path d="M0 95 Q60 85 120 95 L120 120 L0 120 Z" fill="#bae6fd"/>
+                        <!-- Direk -->
+                        <rect x="55" y="75" width="10" height="45" fill="#475569"/>
+                        <!-- Kutu -->
+                        <rect x="40" y="14" width="40" height="72" rx="10" fill="#1e293b" stroke="#0f172a" stroke-width="3"/>
+                        <!-- Işıklar -->
+                        <circle cx="60" cy="30" r="9" fill="${activeLight === 0 ? '#ef4444' : '#7f1d1d'}"/>
+                        <circle cx="60" cy="50" r="9" fill="${activeLight === 1 ? '#facc15' : '#713f12'}"/>
+                        <circle cx="60" cy="70" r="9" fill="${activeLight === 2 ? '#22c55e' : '#14532d'}"/>
+                    </svg>`;
+
+                case 'car':
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#f0f9ff"/>
+                        <rect x="0" y="88" width="120" height="32" fill="#cbd5e1"/>
+                        <!-- Araba Gövde -->
+                        <path d="M22 72 L34 48 L82 48 L96 72 Z" fill="${c}"/>
+                        <rect x="14" y="68" width="92" height="22" rx="8" fill="${c}"/>
+                        <!-- Camlar -->
+                        <path d="M38 52 L56 52 L56 68 L28 68 Z" fill="#e0f2fe"/>
+                        <path d="M62 52 L79 52 L89 68 L62 68 Z" fill="#e0f2fe"/>
+                        <!-- Tekerlekler -->
+                        <circle cx="34" cy="90" r="11" fill="#1e293b"/>
+                        <circle cx="34" cy="90" r="5" fill="#94a3b8"/>
+                        <circle cx="86" cy="90" r="11" fill="#1e293b"/>
+                        <circle cx="86" cy="90" r="5" fill="#94a3b8"/>
+                    </svg>`;
+
+                case 'building':
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#e0f2fe"/>
+                        <rect x="0" y="102" width="120" height="18" fill="#94a3b8"/>
+                        <!-- Bina -->
+                        <rect x="28" y="20" width="64" height="84" rx="4" fill="#64748b"/>
+                        <rect x="34" y="14" width="52" height="8" rx="2" fill="#475569"/>
+                        <!-- Pencereler -->
+                        <rect x="38" y="30" width="14" height="14" rx="2" fill="#fef08a"/>
+                        <rect x="68" y="30" width="14" height="14" rx="2" fill="#bae6fd"/>
+                        <rect x="38" y="52" width="14" height="14" rx="2" fill="#bae6fd"/>
+                        <rect x="68" y="52" width="14" height="14" rx="2" fill="#fef08a"/>
+                        <rect x="38" y="74" width="14" height="14" rx="2" fill="#bae6fd"/>
+                        <rect x="68" y="74" width="14" height="14" rx="2" fill="#bae6fd"/>
+                        <!-- Kapı -->
+                        <rect x="52" y="86" width="16" height="18" fill="#334155"/>
+                    </svg>`;
+
+                case 'bicycle':
+                    const flip = variant % 2 === 1 ? 'transform="translate(120, 0) scale(-1, 1)"' : '';
+                    const tilt = (variant === 2) ? 'transform="rotate(-8 60 60)"' : (variant === 3 ? 'transform="rotate(7 60 60)"' : '');
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#ecfeff"/>
+                        <rect x="0" y="92" width="120" height="28" fill="#cffafe"/>
+                        <g ${flip} ${tilt}>
+                            <!-- Tekerlekler -->
+                            <circle cx="32" cy="82" r="17" fill="none" stroke="#1e293b" stroke-width="4.5"/>
+                            <circle cx="32" cy="82" r="3" fill="#1e293b"/>
+                            <circle cx="88" cy="82" r="17" fill="none" stroke="#1e293b" stroke-width="4.5"/>
+                            <circle cx="88" cy="82" r="3" fill="#1e293b"/>
+                            <!-- Kadro (Gövde) -->
+                            <path d="M32 82 L55 54 L80 54 L88 82 M55 54 L58 82 L32 82 M80 54 L58 82" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                            <!-- Gidon ve Sele -->
+                            <path d="M76 44 L86 44 L80 54" fill="none" stroke="#334155" stroke-width="4" stroke-linecap="round"/>
+                            <line x1="48" y1="47" x2="60" y2="47" stroke="#334155" stroke-width="5" stroke-linecap="round"/>
+                            <line x1="54" y1="47" x2="55" y2="54" stroke="#334155" stroke-width="4"/>
+                        </g>
+                    </svg>`;
+
+                case 'tree':
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#f0fdf4"/>
+                        <rect x="0" y="95" width="120" height="25" fill="#bbf7d0"/>
+                        <!-- Gövde -->
+                        <rect x="52" y="68" width="16" height="32" rx="3" fill="#92400e"/>
+                        <!-- Yapraklar -->
+                        <circle cx="60" cy="46" r="26" fill="#22c55e"/>
+                        <circle cx="42" cy="58" r="18" fill="#16a34a"/>
+                        <circle cx="78" cy="58" r="18" fill="#16a34a"/>
+                        <circle cx="60" cy="34" r="16" fill="#4ade80"/>
+                    </svg>`;
+
+                case 'road':
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#bae6fd"/>
+                        <!-- Çimenler -->
+                        <rect x="0" y="55" width="120" height="65" fill="#86efac"/>
+                        <!-- Perspektif Asfalt Yol -->
+                        <polygon points="42,55 78,55 112,120 8,120" fill="#475569"/>
+                        <!-- Yol Şeritleri -->
+                        <line x1="60" y1="62" x2="60" y2="74" stroke="#ffffff" stroke-width="4" stroke-linecap="round"/>
+                        <line x1="60" y1="84" x2="60" y2="98" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/>
+                        <line x1="60" y1="108" x2="60" y2="118" stroke="#ffffff" stroke-width="6" stroke-linecap="round"/>
+                    </svg>`;
+
+                case 'motorcycle':
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#f8fafc"/>
+                        <rect x="0" y="92" width="120" height="28" fill="#e2e8f0"/>
+                        <!-- Kalın Tekerlekler -->
+                        <circle cx="30" cy="82" r="16" fill="#1e293b"/>
+                        <circle cx="30" cy="82" r="7" fill="#cbd5e1"/>
+                        <circle cx="90" cy="82" r="16" fill="#1e293b"/>
+                        <circle cx="90" cy="82" r="7" fill="#cbd5e1"/>
+                        <!-- Motor Gövdesi -->
+                        <path d="M26 72 L48 56 L76 56 L86 44" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+                        <rect x="44" y="62" width="32" height="16" rx="6" fill="#334155"/>
+                        <line x1="74" y1="54" x2="90" y2="82" stroke="#94a3b8" stroke-width="5"/>
+                    </svg>`;
+
+                case 'bus':
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#eff6ff"/>
+                        <rect x="0" y="92" width="120" height="28" fill="#cbd5e1"/>
+                        <!-- Otobüs Gövdesi -->
+                        <rect x="12" y="34" width="96" height="54" rx="10" fill="${c}"/>
+                        <!-- Pencereler -->
+                        <rect x="20" y="42" width="18" height="20" rx="3" fill="#e0f2fe"/>
+                        <rect x="43" y="42" width="18" height="20" rx="3" fill="#e0f2fe"/>
+                        <rect x="66" y="42" width="18" height="20" rx="3" fill="#e0f2fe"/>
+                        <rect x="89" y="42" width="13" height="28" rx="3" fill="#bae6fd"/>
+                        <!-- Şerit -->
+                        <rect x="12" y="70" width="96" height="6" fill="#ffffff" opacity="0.6"/>
+                        <!-- Tekerlekler -->
+                        <circle cx="32" cy="90" r="11" fill="#0f172a"/>
+                        <circle cx="32" cy="90" r="5" fill="#94a3b8"/>
+                        <circle cx="88" cy="90" r="11" fill="#0f172a"/>
+                        <circle cx="88" cy="90" r="5" fill="#94a3b8"/>
+                    </svg>`;
+
+                case 'skateboard':
+                    return `
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                        <rect width="120" height="120" fill="#fefce8"/>
+                        <rect x="0" y="90" width="120" height="30" fill="#fef08a"/>
+                        <!-- Kaykay Tahtası -->
+                        <path d="M18 66 Q24 74 34 74 L86 74 Q96 74 102 66" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round"/>
+                        <!-- Tekerlekler -->
+                        <circle cx="36" cy="83" r="7" fill="#0284c7"/>
+                        <circle cx="84" cy="83" r="7" fill="#0284c7"/>
+                    </svg>`;
+            }
+        }
+
+        /* =========================================================================
+           4. OYUN BAŞLATMA VE DURUM GÜNCELLEMELERİ
+           ========================================================================= */
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function startGame() {
+            sfxClick();
+            gameState.currentTask = 1;
+            gameState.score = 0;
+            gameState.lives = 3;
+
+            document.getElementById('intro-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.add('hidden');
+            document.getElementById('top-hud').classList.remove('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+
+            updateHUD();
+            loadTask(1);
+        }
+
+        function restartGame() {
+            stopConfetti();
+            startGame();
+        }
+
+        function updateHUD() {
+            // Puan güncelle
+            document.getElementById('score-display').textContent = gameState.score;
+
+            // Görev noktaları (1-5)
+            const dotsContainer = document.getElementById('task-dots');
+            dotsContainer.innerHTML = '';
+            for (let i = 1; i <= 5; i++) {
+                const isDone = i < gameState.currentTask;
+                const isCurrent = i === gameState.currentTask;
+                const dot = document.createElement('div');
+                dot.className = `w-7 h-7 rounded-full flex items-center justify-center font-black text-xs transition-all ${
+                    isDone ? 'bg-teal-300 text-sky-900' :
+                    isCurrent ? 'bg-white text-sky-600 scale-110 ring-2 ring-amber-300' :
+                    'bg-sky-700/50 text-sky-200'
+                }`;
+                dot.textContent = isDone ? '✓' : i;
+                dotsContainer.appendChild(dot);
+            }
+
+            // Can kalpleri (3 adet)
+            const livesContainer = document.getElementById('lives-container');
+            livesContainer.innerHTML = '';
+            for (let i = 1; i <= 3; i++) {
+                const active = i <= gameState.lives;
+                livesContainer.innerHTML += `
+                    <svg class="w-6 h-6 transition-transform ${active ? 'text-rose-400 scale-100' : 'text-sky-900/40 scale-90'}" fill="currentColor" viewBox="0 0 20 20">
+                        <path fill-rule="evenodd" d="M3.172 5.172a4 4 0 015.656 0L10 6.343l1.172-1.171a4 4 0 115.656 5.656L10 17.657l-6.828-6.829a4 4 0 010-5.656z" clip-rule="evenodd"/>
+                    </svg>
+                `;
+            }
+        }
+
+        function setRobiFeedback(text, mood = 'curious') {
+            const box = document.getElementById('robi-feedback-box');
+            const textEl = document.getElementById('robi-feedback-text');
+            const avatarEl = document.getElementById('robi-avatar-container');
+
+            textEl.textContent = text;
+            avatarEl.innerHTML = getRobiPortraitSVG(mood);
+
+            box.classList.remove('animate-pop');
+            void box.offsetWidth; // reflow
+            box.classList.add('animate-pop');
+        }
+
+        /* =========================================================================
+           5. GÖREV YÜKLEYİCİ (1'den 5'e Tüm Görevler)
+           ========================================================================= */
+        function loadTask(taskNum) {
+            gameState.currentTask = taskNum;
+            gameState.selectedTiles.clear();
+            gameState.puzzlePlaced = false;
+            updateHUD();
+
+            const badge = document.getElementById('task-badge');
+            const subtitle = document.getElementById('task-subtitle');
+            const instruction = document.getElementById('task-instruction');
+            const hint = document.getElementById('helper-hint');
+            const workspace = document.getElementById('task-workspace');
+
+            badge.textContent = `${taskNum}. GÖREV`;
+            setRobiFeedback(FEEDBACK_QUOTES.curious, 'curious');
+
+            if (taskNum === 1) {
+                // 1. GÖREV – TRAFİK IŞIKLARI (3x3, 3 doğru, diğerleri araba, bina, bisiklet, ağaç, yol)
+                subtitle.textContent = "1. GÖREV – GÖRSEL TANIMA";
+                instruction.textContent = "Trafik ışığı bulunan bütün kareleri seç.";
+                hint.textContent = "Seçtiğin kareye tekrar tıklarsan seçimi kaldırabilirsin.";
+
+                const items = [
+                    { type: 'traffic_light', target: true, v: 0 },
+                    { type: 'traffic_light', target: true, v: 1 },
+                    { type: 'traffic_light', target: true, v: 2 },
+                    { type: 'car', target: false, v: 0 },
+                    { type: 'building', target: false, v: 1 },
+                    { type: 'bicycle', target: false, v: 2 },
+                    { type: 'tree', target: false, v: 3 },
+                    { type: 'road', target: false, v: 4 },
+                    { type: 'car', target: false, v: 5 }
+                ];
+                renderGridTask(shuffleArray(items), 3);
+
+            } else if (taskNum === 2) {
+                // 2. GÖREV – BİSİKLETLER (3x3, 4 bisiklet farklı renk/açı, diğerleri motosiklet, araba, otobüs, kaykay)
+                subtitle.textContent = "2. GÖREV – TAŞITLARI AYIRT ETME";
+                instruction.textContent = "Bisiklet bulunan bütün kareleri seç.";
+                hint.textContent = "Farklı renk ve yönlerdeki bisikletlere dikkat et!";
+
+                const items = [
+                    { type: 'bicycle', target: true, v: 0 },
+                    { type: 'bicycle', target: true, v: 1 },
+                    { type: 'bicycle', target: true, v: 2 },
+                    { type: 'bicycle', target: true, v: 3 },
+                    { type: 'motorcycle', target: false, v: 0 },
+                    { type: 'car', target: false, v: 1 },
+                    { type: 'bus', target: false, v: 3 },
+                    { type: 'skateboard', target: false, v: 4 },
+                    { type: 'motorcycle', target: false, v: 5 }
+                ];
+                renderGridTask(shuffleArray(items), 3);
+
+            } else if (taskNum === 3) {
+                // 3. GÖREV – OTOBÜSLER (4x4 = 16 görsel, 5 doğru otobüs görseli)
+                subtitle.textContent = "3. GÖREV – BÜYÜK TABLO TARAMASI";
+                instruction.textContent = "Otobüs bulunan bütün kareleri seç.";
+                hint.textContent = "16 karenin tamamını dikkatlice incele.";
+
+                const items = [
+                    { type: 'bus', target: true, v: 0 },
+                    { type: 'bus', target: true, v: 1 },
+                    { type: 'bus', target: true, v: 2 },
+                    { type: 'bus', target: true, v: 3 },
+                    { type: 'bus', target: true, v: 4 },
+                    { type: 'car', target: false, v: 0 },
+                    { type: 'car', target: false, v: 2 },
+                    { type: 'car', target: false, v: 4 },
+                    { type: 'bicycle', target: false, v: 1 },
+                    { type: 'motorcycle', target: false, v: 3 },
+                    { type: 'traffic_light', target: false, v: 0 },
+                    { type: 'building', target: false, v: 2 },
+                    { type: 'tree', target: false, v: 1 },
+                    { type: 'road', target: false, v: 0 },
+                    { type: 'skateboard', target: false, v: 5 },
+                    { type: 'building', target: false, v: 4 }
+                ];
+                renderGridTask(shuffleArray(items), 4);
+
+            } else if (taskNum === 4) {
+                // 4. GÖREV – KARIŞIK KARAKTERLER (5 karakter rastgele, hafif eğik, farklı renk)
+                subtitle.textContent = "4. GÖREV – METİN DOĞRULAMA";
+                instruction.textContent = "Resimde gördüğün 5 karakterli kodu kutuya yaz.";
+                hint.textContent = "Büyük veya küçük harf yazabilirsin, Robi anlayacaktır!";
+                renderTextCodeTask();
+
+            } else if (taskNum === 5) {
+                // 5. GÖREV – EKSİK PARÇAYI BUL (Şehir manzarası yapboz sürükle-bırak)
+                subtitle.textContent = "5. GÖREV – GÖRSEL TAMAMLAMA";
+                instruction.textContent = "Eksik yapboz parçasını fare ile sürükleyip boşluğa yerleştir.";
+                hint.textContent = "Sağdaki yapboz parçasını basılı tutarak şehir resmindeki boşluğa taşı.";
+                renderPuzzleTask();
+            }
+        }
+
+        /* =========================================================================
+           6. GÖREV 1-3: 3x3 ve 4x4 TABLO OLUŞTURUCU
+           ========================================================================= */
+        function renderGridTask(items, cols) {
+            gameState.currentGridData = items;
+            const workspace = document.getElementById('task-workspace');
+
+            const gridClass = cols === 3
+                ? 'grid-cols-3 gap-3 w-[min(100%,410px)] aspect-square'
+                : 'grid-cols-4 gap-2 w-[min(100%,430px)] aspect-square';
+
+            let html = `<div class="grid ${gridClass} p-1">`;
+            items.forEach((item, idx) => {
+                html += `
+                    <button type="button" onclick="toggleTile(${idx}, this)"
+                        class="captcha-tile relative w-full h-full rounded-2xl border-4 border-slate-200 bg-white overflow-hidden shadow-sm cursor-pointer focus:outline-none">
+                        ${getItemSVG(item.type, item.v)}
+                        <!-- Seçim Tik Rozeti -->
+                        <div class="check-badge absolute top-1.5 right-1.5 w-7 h-7 bg-sky-500 text-white rounded-full flex items-center justify-center shadow-md border-2 border-white">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                            </svg>
+                        </div>
+                    </button>
+                `;
+            });
+            html += `</div>`;
+            workspace.innerHTML = html;
+        }
+
+        function toggleTile(index, el) {
+            if (gameState.selectedTiles.has(index)) {
+                gameState.selectedTiles.delete(index);
+                el.classList.remove('selected');
+                sfxDeselect();
+            } else {
+                gameState.selectedTiles.add(index);
+                el.classList.add('selected');
+                sfxSelect();
+            }
+        }
+
+        /* =========================================================================
+           7. GÖREV 4: KARIŞIK KARAKTERLER
+           ========================================================================= */
+        function generateCaptchaCode() {
+            // Karışıklığa yol açmayan net karakterler (O/0, I/1 hariç)
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 5; i++) {
+                code += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            return code;
+        }
+
+        function renderTextCodeTask() {
+            gameState.captchaCode = generateCaptchaCode();
+            const workspace = document.getElementById('task-workspace');
+            const palette = ['#0284c7', '#0d9488', '#7c3aed', '#e11d48', '#d97706'];
+            const rotations = [-12, 8, -7, 11, -9];
+
+            let charsHTML = '';
+            for (let i = 0; i < gameState.captchaCode.length; i++) {
+                const ch = gameState.captchaCode[i];
+                const color = palette[i % palette.length];
+                const rot = rotations[i % rotations.length];
+                charsHTML += `
+                    <span style="color: ${color}; transform: rotate(${rot}deg);"
+                          class="inline-block text-4xl lg:text-6xl font-black tracking-widest select-none drop-shadow-sm mx-1.5">
+                        ${ch}
+                    </span>
+                `;
+            }
+
+            workspace.innerHTML = `
+                <div class="flex flex-col items-center justify-center gap-5 w-full max-w-md animate-pop">
+                    <!-- Kod Görsel Kutusu -->
+                    <div class="relative w-full bg-gradient-to-r from-sky-100 via-white to-teal-100 border-4 border-dashed border-sky-400 rounded-3xl py-6 px-4 flex items-center justify-center shadow-inner overflow-hidden">
+                        <!-- Arka plan ince dalga çizgileri -->
+                        <svg class="absolute inset-0 w-full h-full opacity-25 pointer-events-none" viewBox="0 0 300 100">
+                            <path d="M0 30 Q75 10 150 30 T300 30" fill="none" stroke="#0284c7" stroke-width="3"/>
+                            <path d="M0 70 Q75 90 150 70 T300 70" fill="none" stroke="#14b8a6" stroke-width="3"/>
+                        </svg>
+                        <div class="relative z-10 flex items-center justify-center">
+                            ${charsHTML}
+                        </div>
+                        <!-- Kodu Yenile Butonu -->
+                        <button type="button" onclick="renderTextCodeTask(); sfxClick();" title="Yeni Kod Üret"
+                            class="absolute right-3 top-3 bg-white hover:bg-sky-50 text-sky-600 p-2 rounded-xl border border-sky-200 shadow-sm cursor-pointer">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Giriş Kutusu -->
+                    <div class="w-full">
+                        <label for="captcha-input" class="block text-center text-slate-600 font-extrabold text-sm lg:text-base mb-2">
+                            Yukarıdaki 5 karakteri buraya yaz:
+                        </label>
+                        <input id="captcha-input" type="text" maxlength="5" autocomplete="off" placeholder="Örn: R7B4K"
+                            onkeydown="if(event.key==='Enter') verifyCurrentTask()"
+                            class="w-full text-center text-3xl lg:text-4xl font-black tracking-[0.35em] uppercase text-sky-900 bg-white border-4 border-sky-300 focus:border-teal-500 focus:outline-none rounded-2xl py-3 px-4 shadow-sm"/>
+                    </div>
+                </div>
+            `;
+
+            setTimeout(() => {
+                const inp = document.getElementById('captcha-input');
+                if (inp) inp.focus();
+            }, 100);
+        }
+
+        /* =========================================================================
+           8. GÖREV 5: EKSİK PARÇAYI BUL (Şehir Manzarası Sürükle-Bırak Yapboz)
+           ========================================================================= */
+        function renderPuzzleTask() {
+            const workspace = document.getElementById('task-workspace');
+
+            // Şehir manzarası SVG içeriği (Hem ana resimde hem yapboz parçasında ortak kullanılır)
+            const citySceneContent = `
+                <!-- Gökyüzü ve Güneş -->
+                <rect width="340" height="230" fill="#bae6fd"/>
+                <circle cx="52" cy="46" r="22" fill="#facc15"/>
+                <!-- Bulutlar -->
+                <g fill="#ffffff" opacity="0.9">
+                    <circle cx="130" cy="42" r="14"/><circle cx="146" cy="38" r="18"/><circle cx="164" cy="44" r="13"/>
+                    <circle cx="265" cy="50" r="12"/><circle cx="280" cy="46" r="15"/><circle cx="295" cy="52" r="11"/>
+                </g>
+                <!-- Uzak Tepeler -->
+                <path d="M0 155 Q85 115 170 155 T340 145 L340 185 L0 185 Z" fill="#86efac"/>
+                <!-- Binalar -->
+                <rect x="25" y="95" width="52" height="85" rx="4" fill="#0284c7"/>
+                <rect x="34" y="106" width="12" height="12" fill="#fef08a"/><rect x="54" y="106" width="12" height="12" fill="#e0f2fe"/>
+                <rect x="34" y="126" width="12" height="12" fill="#e0f2fe"/><rect x="54" y="126" width="12" height="12" fill="#fef08a"/>
+                <rect x="34" y="146" width="12" height="12" fill="#e0f2fe"/><rect x="54" y="146" width="12" height="12" fill="#e0f2fe"/>
+
+                <!-- Orta Bina (Eksik parçanın tam üzerinde bulunduğu bölge: x=175, y=80, w=80, h=80) -->
+                <rect x="100" y="75" width="62" height="105" rx="4" fill="#0d9488"/>
+                <rect x="112" y="88" width="14" height="14" fill="#fef08a"/><rect x="136" y="88" width="14" height="14" fill="#e0f2fe"/>
+                <rect x="112" y="110" width="14" height="14" fill="#e0f2fe"/><rect x="136" y="110" width="14" height="14" fill="#fef08a"/>
+                <rect x="112" y="132" width="14" height="14" fill="#fef08a"/><rect x="136" y="132" width="14" height="14" fill="#e0f2fe"/>
+
+                <!-- Sağ Kule Bina -->
+                <rect x="182" y="62" width="68" height="118" rx="5" fill="#3b82f6"/>
+                <polygon points="182,62 216,38 250,62" fill="#1d4ed8"/>
+                <rect x="195" y="76" width="15" height="15" fill="#fef08a"/><rect x="222" y="76" width="15" height="15" fill="#fef08a"/>
+                <rect x="195" y="100" width="15" height="15" fill="#e0f2fe"/><rect x="222" y="100" width="15" height="15" fill="#fef08a"/>
+                <rect x="195" y="124" width="15" height="15" fill="#fef08a"/><rect x="222" y="124" width="15" height="15" fill="#e0f2fe"/>
+
+                <!-- Ağaç -->
+                <rect x="285" y="142" width="12" height="38" fill="#92400e"/>
+                <circle cx="291" cy="126" r="24" fill="#22c55e"/>
+
+                <!-- Cadde / Yol -->
+                <rect x="0" y="178" width="340" height="52" fill="#475569"/>
+                <line x1="15" y1="204" x2="55" y2="204" stroke="#ffffff" stroke-width="4" stroke-dasharray="18,16"/>
+                <line x1="85" y1="204" x2="325" y2="204" stroke="#ffffff" stroke-width="4" stroke-dasharray="18,16"/>
+
+                <!-- Yoldaki Sevimli Araba -->
+                <rect x="95" y="182" width="54" height="16" rx="6" fill="#f43f5e"/>
+                <path d="M105 182 L113 170 L133 170 L141 182 Z" fill="#f43f5e"/>
+                <circle cx="108" cy="199" r="7" fill="#0f172a"/><circle cx="136" cy="199" r="7" fill="#0f172a"/>
+            `;
+
+            // Eksik parça koordinatları (viewBox 340x230 içinde x=175, y=75, w=82, h=82)
+            workspace.innerHTML = `
+                <div id="puzzle-arena" class="relative w-full h-full flex flex-col sm:flex-row items-center justify-around gap-4 px-2 select-none">
+                    
+                    <!-- Sol: Şehir Manzarası Kartı -->
+                    <div id="city-board" class="relative w-[320px] lg:w-[370px] aspect-[340/230] rounded-2xl border-4 border-sky-300 shadow-md overflow-hidden bg-sky-100 shrink-0">
+                        <svg viewBox="0 0 340 230" class="w-full h-full block">
+                            ${citySceneContent}
+                            <!-- Eksik Parça Boşluğu (Yuva) -->
+                            <g id="puzzle-slot-visual">
+                                <rect x="175" y="75" width="82" height="82" rx="10" fill="#f8fafc" stroke="#0284c7" stroke-width="3" stroke-dasharray="6,4"/>
+                                <text x="216" y="123" text-anchor="middle" font-size="26" font-weight="900" fill="#94a3b8">?</text>
+                            </g>
+                        </svg>
+                        <!-- Hedef Bırakma Alanı (DOM üzerinden tam koordinat hesabı için) -->
+                        <div id="puzzle-drop-target" style="left: 51.47%; top: 32.6%; width: 24.11%; height: 35.65%;"
+                             class="absolute rounded-xl transition-all"></div>
+                    </div>
+
+                    <!-- Sağ: Sürüklenebilir Yapboz Parçası Yuvası -->
+                    <div class="flex flex-col items-center justify-center bg-sky-50 border-2 border-dashed border-sky-300 rounded-2xl p-4 min-w-[140px]">
+                        <span class="text-xs font-black text-sky-700 uppercase tracking-wider mb-2">EKSİK PARÇA</span>
+                        <div id="piece-dock" class="w-24 h-24 lg:w-28 lg:h-28 flex items-center justify-center relative">
+                            <!-- Sürüklenebilir Parça -->
+                            <div id="draggable-piece"
+                                 class="w-full h-full rounded-xl border-4 border-amber-400 shadow-xl overflow-hidden cursor-grab active:cursor-grabbing z-30 touch-none bg-white">
+                                <svg viewBox="175 75 82 82" class="w-full h-full block pointer-events-none">
+                                    ${citySceneContent}
+                                </svg>
+                            </div>
+                        </div>
+                        <span id="puzzle-status-label" class="text-xs font-bold text-slate-500 mt-2 text-center">
+                            Sürükle ve yerine koy
+                        </span>
+                    </div>
+
+                </div>
+            `;
+
+            initPuzzleDragAndDrop();
+        }
+
+        function initPuzzleDragAndDrop() {
+            const piece = document.getElementById('draggable-piece');
+            const target = document.getElementById('puzzle-drop-target');
+            const statusLabel = document.getElementById('puzzle-status-label');
+
+            let isDragging = false;
+            let startX = 0, startY = 0;
+            let currentX = 0, currentY = 0;
+
+            function onPointerDown(e) {
+                if (gameState.puzzlePlaced) return;
+                isDragging = true;
+                sfxClick();
+                piece.style.transition = 'none';
+                piece.classList.add('scale-105', 'ring-4', 'ring-amber-300');
+
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                startX = clientX - currentX;
+                startY = clientY - currentY;
+            }
+
+            function onPointerMove(e) {
+                if (!isDragging || gameState.puzzlePlaced) return;
+                e.preventDefault();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+
+                currentX = clientX - startX;
+                currentY = clientY - startY;
+                piece.style.transform = `translate(${currentX}px, ${currentY}px)`;
+
+                // Hedefe yaklaşınca vurgula
+                const pRect = piece.getBoundingClientRect();
+                const tRect = target.getBoundingClientRect();
+                const dist = Math.hypot(
+                    (pRect.left + pRect.width / 2) - (tRect.left + tRect.width / 2),
+                    (pRect.top + pRect.height / 2) - (tRect.top + tRect.height / 2)
+                );
+
+                if (dist < 48) {
+                    target.classList.add('ring-4', 'ring-teal-400', 'bg-teal-400/20');
+                } else {
+                    target.classList.remove('ring-4', 'ring-teal-400', 'bg-teal-400/20');
+                }
+            }
+
+            function onPointerUp() {
+                if (!isDragging) return;
+                isDragging = false;
+                piece.classList.remove('scale-105', 'ring-4', 'ring-amber-300');
+                target.classList.remove('ring-4', 'ring-teal-400', 'bg-teal-400/20');
+
+                const pRect = piece.getBoundingClientRect();
+                const tRect = target.getBoundingClientRect();
+                const dist = Math.hypot(
+                    (pRect.left + pRect.width / 2) - (tRect.left + tRect.width / 2),
+                    (pRect.top + pRect.height / 2) - (tRect.top + tRect.height / 2)
+                );
+
+                if (dist < 52) {
+                    // Doğru konuma yerleşti!
+                    gameState.puzzlePlaced = true;
+                    sfxSelect();
+                    const dx = (tRect.left - pRect.left) + currentX;
+                    const dy = (tRect.top - pRect.top) + currentY;
+                    piece.style.transition = 'all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1)';
+                    piece.style.width = `${tRect.width}px`;
+                    piece.style.height = `${tRect.height}px`;
+                    piece.style.transform = `translate(${dx}px, ${dy}px)`;
+                    piece.style.borderColor = '#14b8a6';
+                    statusLabel.textContent = "Harika! Yerleşti ✓";
+                    statusLabel.classList.replace('text-slate-500', 'text-teal-600');
+                } else {
+                    // Başlangıç yerine geri dön
+                    currentX = 0;
+                    currentY = 0;
+                    piece.style.transition = 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1)';
+                    piece.style.transform = 'translate(0px, 0px)';
+                }
+            }
+
+            piece.addEventListener('mousedown', onPointerDown);
+            window.addEventListener('mousemove', onPointerMove);
+            window.addEventListener('mouseup', onPointerUp);
+
+            piece.addEventListener('touchstart', onPointerDown, { passive: false });
+            window.addEventListener('touchmove', onPointerMove, { passive: false });
+            window.addEventListener('touchend', onPointerUp);
+        }
+
+        /* =========================================================================
+           9. CEVAP DOĞRULAMA MANTIĞI (Sadece DOĞRULA butonuna basınca çalışır)
+           ========================================================================= */
+        function verifyCurrentTask() {
+            const task = gameState.currentTask;
+            let isCorrect = false;
+
+            if (task === 1 || task === 2 || task === 3) {
+                // Seçilen tüm kareler hedef olmalı ve hiçbir hedef atlanmamalı
+                const targetIndices = [];
+                gameState.currentGridData.forEach((item, idx) => {
+                    if (item.target) targetIndices.push(idx);
+                });
+
+                if (gameState.selectedTiles.size === targetIndices.length &&
+                    targetIndices.every(idx => gameState.selectedTiles.has(idx))) {
+                    isCorrect = true;
+                }
+
+            } else if (task === 4) {
+                const inputEl = document.getElementById('captcha-input');
+                const val = (inputEl ? inputEl.value : '').trim().toUpperCase();
+                if (val === gameState.captchaCode) {
+                    isCorrect = true;
+                }
+
+            } else if (task === 5) {
+                if (gameState.puzzlePlaced) {
+                    isCorrect = true;
+                }
+            }
+
+            if (isCorrect) {
+                handleCorrectAnswer();
+            } else {
+                handleWrongAnswer();
+            }
+        }
+
+        function handleCorrectAnswer() {
+            sfxSuccess();
+            gameState.score += 20;
+            updateHUD();
+
+            // Olumlu Robi geri bildirimi
+            const msg = (gameState.currentTask % 2 === 1)
+                ? FEEDBACK_QUOTES.positive1
+                : FEEDBACK_QUOTES.positive2;
+            setRobiFeedback(msg, 'happy');
+
+            // Butonu geçici kilitle ve sonraki göreve geç
+            const btn = document.getElementById('verify-btn');
+            btn.disabled = true;
+            btn.classList.add('opacity-70');
+
+            setTimeout(() => {
+                btn.disabled = false;
+                btn.classList.remove('opacity-70');
+
+                if (gameState.currentTask < 5) {
+                    loadTask(gameState.currentTask + 1);
+                } else {
+                    showEndScreen();
+                }
+            }, 1350);
+        }
+
+        function handleWrongAnswer() {
+            sfxError();
+            gameState.lives -= 1;
+            updateHUD();
+
+            setRobiFeedback(FEEDBACK_QUOTES.retry, 'sad');
+
+            const workspace = document.getElementById('task-workspace');
+            workspace.classList.remove('animate-shake');
+            void workspace.offsetWidth;
+            workspace.classList.add('animate-shake');
+
+            if (gameState.lives <= 0) {
+                setTimeout(() => {
+                    document.getElementById('gameover-modal').classList.remove('hidden');
+                }, 450);
+            }
+        }
+
+        function retryCurrentTask() {
+            sfxClick();
+            gameState.lives = 3;
+            document.getElementById('gameover-modal').classList.add('hidden');
+            updateHUD();
+            loadTask(gameState.currentTask);
+        }
+
+        /* =========================================================================
+           10. BİTİŞ EKRANI VE KONFETİ EFEKTİ
+           ========================================================================= */
+        function showEndScreen() {
+            sfxWin();
+            document.getElementById('game-screen').classList.add('hidden');
+            document.getElementById('end-screen').classList.remove('hidden');
+            document.getElementById('final-score').textContent = gameState.score;
+            startConfetti();
+        }
+
+        let confettiAnimId = null;
+        function startConfetti() {
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+
+            const colors = ['#0284c7', '#14b8a6', '#facc15', '#38bdf8', '#f43f5e', '#a855f7'];
+            const pieces = Array.from({ length: 95 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height - canvas.height,
+                w: Math.random() * 10 + 6,
+                h: Math.random() * 6 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                vy: Math.random() * 3 + 2,
+                vx: Math.random() * 2 - 1,
+                rot: Math.random() * 360,
+                vRot: Math.random() * 6 - 3
+            }));
+
+            function loop() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                pieces.forEach(p => {
+                    p.y += p.vy;
+                    p.x += p.vx;
+                    p.rot += p.vRot;
+                    if (p.y > canvas.height) {
+                        p.y = -15;
+                        p.x = Math.random() * canvas.width;
+                    }
+                    ctx.save();
+                    ctx.translate(p.x, p.y);
+                    ctx.rotate((p.rot * Math.PI) / 180);
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    ctx.restore();
+                });
+                confettiAnimId = requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        function stopConfetti() {
+            if (confettiAnimId) cancelAnimationFrame(confettiAnimId);
+            const canvas = document.getElementById('confetti-canvas');
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+    </script>
+</body>
+</html>
